@@ -11,7 +11,7 @@ const GLOBAL_CSS = `
 *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 body { background: #0d0b1a; color: #f0eeff; font-family: 'DM Sans', sans-serif; -webkit-font-smoothing: antialiased; }
 button { cursor: pointer; border: none; background: none; font-family: inherit; }
-textarea { font-family: inherit; outline: none; resize: none; }
+textarea, input { font-family: inherit; outline: none; }
 @keyframes blink { 0%,100%{opacity:1} 50%{opacity:.2} }
 @keyframes spin { to { transform: rotate(360deg); } }
 @keyframes fadeUp { from { opacity:0; transform:translateY(14px); } to { opacity:1; transform:translateY(0); } }
@@ -47,7 +47,21 @@ function ExportModal({slides,initialIndex,onClose}){const[cur,setCur]=useState(i
   </div>
 );}
 
-async function generateCarousel(topic,lang,onStatus){const isRu=lang==="ru";onStatus(isRu?"Ищем данные...":"Searching...");const s=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json","x-api-key":import.meta.env.VITE_ANTHROPIC_API_KEY,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-usage":"true"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:1000,tools:[{type:"web_search_20250305",name:"web_search"}],system:isRu?"Исследователь. ~300 слов: цифры, факты, цитаты. Только проза, на русском.":"Research assistant. ~300 word brief, real stats, plain prose.",messages:[{role:"user",content:(isRu?"Исследуй для Instagram-карусели: ":"Research for Instagram carousel: ")+'"'+topic+'"'}]})});const sd=await s.json();const brief=sd.content.filter(b=>b.type==="text").map(b=>b.text).join("\n");onStatus(isRu?"Собираем слайды...":"Building slides...");const g=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers:{"Content-Type":"application/json","x-api-key":import.meta.env.VITE_ANTHROPIC_API_KEY,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-usage":"true"},body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:1000,system:"Carousel designer. Raw JSON array only. All text in "+(isRu?"Russian":"English")+". Schema:[{slide,type:'cover'|'body'|'stat'|'cta',badge,eyebrow,headline:'max 7 words *accent*',body:'max 22 words',stat:{value,label},cta}]. 5 slides: 1=cover,2-3=body,4=stat(real#),5=cta. Editorial tone.",messages:[{role:"user",content:'Topic: "'+topic+'"\n\nResearch:\n'+brief}]})});const gd=await g.json();const raw=gd.content.find(b=>b.type==="text")?.text||"[]";return JSON.parse(raw.replace(/```json|```/g,"").trim());}
+async function generateCarousel(topic,lang,apiKey,onStatus){
+  const isRu=lang==="ru";
+  const headers={"Content-Type":"application/json","x-api-key":apiKey,"anthropic-version":"2023-06-01","anthropic-dangerous-direct-browser-usage":"true"};
+  onStatus(isRu?"Ищем данные...":"Searching...");
+  const s=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers,body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:1000,tools:[{type:"web_search_20250305",name:"web_search"}],system:isRu?"Исследователь. ~300 слов: цифры, факты, цитаты. Только проза, на русском.":"Research assistant. ~300 word brief, real stats, plain prose.",messages:[{role:"user",content:(isRu?"Исследуй для Instagram-карусели: ":"Research for Instagram carousel: ")+'"'+topic+'"'}]})});
+  const sd=await s.json();
+  if(sd.error)throw new Error(sd.error.message);
+  const brief=sd.content.filter(b=>b.type==="text").map(b=>b.text).join("\n");
+  onStatus(isRu?"Собираем слайды...":"Building slides...");
+  const g=await fetch("https://api.anthropic.com/v1/messages",{method:"POST",headers,body:JSON.stringify({model:"claude-sonnet-4-20250514",max_tokens:1000,system:"Carousel designer. Raw JSON array only. All text in "+(isRu?"Russian":"English")+". Schema:[{slide,type:'cover'|'body'|'stat'|'cta',badge,eyebrow,headline:'max 7 words *accent*',body:'max 22 words',stat:{value,label},cta}]. 5 slides: 1=cover,2-3=body,4=stat(real#),5=cta. Editorial tone.",messages:[{role:"user",content:'Topic: "'+topic+'"\n\nResearch:\n'+brief}]})});
+  const gd=await g.json();
+  if(gd.error)throw new Error(gd.error.message);
+  const raw=gd.content.find(b=>b.type==="text")?.text||"[]";
+  return JSON.parse(raw.replace(/```json|```/g,"").trim());
+}
 
 function Label({c}){return(
   <div style={{fontFamily:"monospace",fontSize:9,letterSpacing:"0.18em",textTransform:"uppercase",color:T.dim,display:"flex",alignItems:"center",gap:8}}>
@@ -56,12 +70,57 @@ function Label({c}){return(
 );}
 function Spin(){return <div style={{width:13,height:13,border:"2px solid rgba(255,255,255,.25)",borderTopColor:"#fff",borderRadius:"50%",animation:"spin .7s linear infinite"}} />;}
 
+function ApiKeyInput({apiKey,onChange}){
+  const[show,setShow]=useState(false);
+  const valid=apiKey.startsWith("sk-ant-");
+  return(
+    <div style={{display:"flex",flexDirection:"column",gap:6}}>
+      <div style={{position:"relative"}}>
+        <input
+          type={show?"text":"password"}
+          value={apiKey}
+          onChange={e=>onChange(e.target.value)}
+          placeholder="sk-ant-..."
+          style={{width:"100%",background:T.surface,border:"1px solid "+(valid?T.redDim:T.border),borderRadius:8,padding:"9px 36px 9px 11px",color:T.text,fontSize:12,fontFamily:"monospace"}}
+          onFocus={e=>e.target.style.borderColor=T.redDim}
+          onBlur={e=>e.target.style.borderColor=valid?T.redDim:T.border}
+        />
+        <button onClick={()=>setShow(s=>!s)} style={{position:"absolute",right:10,top:"50%",transform:"translateY(-50%)",color:T.dim,fontSize:13,lineHeight:1}}>
+          {show?"🙈":"👁"}
+        </button>
+      </div>
+      {!valid&&<a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noreferrer" style={{fontFamily:"monospace",fontSize:9,color:T.redDim,textDecoration:"none",letterSpacing:"0.05em"}}>
+        → Отримати ключ на console.anthropic.com
+      </a>}
+    </div>
+  );
+}
+
 export default function App(){
-  const[topic,setTopic]=useState("");const[slides,setSlides]=useState([]);const[active,setActive]=useState(0);
-  const[loading,setLoading]=useState(false);const[status,setStatus]=useState("");const[error,setError]=useState("");
-  const[exp,setExp]=useState(false);const[expIdx,setExpIdx]=useState(0);const[lang,setLang]=useState("ru");
+  const[topic,setTopic]=useState("");
+  const[slides,setSlides]=useState([]);
+  const[active,setActive]=useState(0);
+  const[loading,setLoading]=useState(false);
+  const[status,setStatus]=useState("");
+  const[error,setError]=useState("");
+  const[exp,setExp]=useState(false);
+  const[expIdx,setExpIdx]=useState(0);
+  const[lang,setLang]=useState("ru");
+  const[apiKey,setApiKey]=useState(()=>localStorage.getItem("cg_api_key")||"");
+
+  const saveKey=useCallback(v=>{setApiKey(v);localStorage.setItem("cg_api_key",v);},[]);
+
   const S=0.265,PW=Math.round(1080*S),PH=Math.round(1080*S);
-  const go=useCallback(async()=>{if(!topic.trim())return;setLoading(true);setError("");setSlides([]);setActive(0);try{const r=await generateCarousel(topic.trim(),lang,setStatus);setSlides(r);}catch(e){setError("Ошибка. Попробуй ещё раз.");}finally{setLoading(false);setStatus("");}},[ topic,lang]);
+  const hasKey=apiKey.startsWith("sk-ant-");
+
+  const go=useCallback(async()=>{
+    if(!topic.trim()||!hasKey)return;
+    setLoading(true);setError("");setSlides([]);setActive(0);
+    try{const r=await generateCarousel(topic.trim(),lang,apiKey,setStatus);setSlides(r);}
+    catch(e){setError(e.message||"Ошибка. Попробуй ещё раз.");}
+    finally{setLoading(false);setStatus("");}
+  },[topic,lang,apiKey,hasKey]);
+
   return(
     <>
       <style>{GLOBAL_CSS}</style>
@@ -76,15 +135,18 @@ export default function App(){
         </div>
         <div style={{display:"flex",height:"calc(100vh - 53px)"}}>
           <div style={{width:280,flexShrink:0,borderRight:"1px solid "+T.border,padding:"20px 18px",display:"flex",flexDirection:"column",gap:16,overflowY:"auto"}}>
+            <Label c="API Ключ" />
+            <ApiKeyInput apiKey={apiKey} onChange={saveKey} />
             <Label c="Язык" />
             <div style={{display:"flex",gap:6}}>
               {["ru","en"].map(l=><button key={l} onClick={()=>setLang(l)} style={{flex:1,padding:"7px",borderRadius:6,border:"1px solid "+(lang===l?T.redDim:T.border),background:lang===l?T.redBg:"transparent",color:lang===l?T.red:T.dim,fontFamily:"monospace",fontSize:11}}>{l==="ru"?"🇷🇺 RU":"🇺🇸 EN"}</button>)}
             </div>
             <Label c="Тема" />
-            <textarea value={topic} onChange={e=>setTopic(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();go();}}} placeholder="например: 8 скрытых команд в Claude Code" rows={4} style={{width:"100%",background:T.surface,border:"1px solid "+T.border,borderRadius:8,padding:"11px 13px",color:T.text,fontSize:13,lineHeight:1.6}} onFocus={e=>e.target.style.borderColor=T.redDim} onBlur={e=>e.target.style.borderColor=T.border} />
-            <button onClick={go} disabled={loading||!topic.trim()} style={{width:"100%",padding:"12px",borderRadius:8,background:loading?T.faint:T.red,color:"#fff",fontFamily:"monospace",fontSize:12,letterSpacing:"0.07em",opacity:!topic.trim()&&!loading?0.4:1,display:"flex",alignItems:"center",justifyContent:"center",gap:10}}>
+            <textarea value={topic} onChange={e=>setTopic(e.target.value)} onKeyDown={e=>{if(e.key==="Enter"&&!e.shiftKey){e.preventDefault();go();}}} placeholder="например: 8 скрытых команд в Claude Code" rows={4} style={{width:"100%",background:T.surface,border:"1px solid "+T.border,borderRadius:8,padding:"11px 13px",color:T.text,fontSize:13,lineHeight:1.6,resize:"none"}} onFocus={e=>e.target.style.borderColor=T.redDim} onBlur={e=>e.target.style.borderColor=T.border} />
+            <button onClick={go} disabled={loading||!topic.trim()||!hasKey} style={{width:"100%",padding:"12px",borderRadius:8,background:loading?T.faint:T.red,color:"#fff",fontFamily:"monospace",fontSize:12,letterSpacing:"0.07em",opacity:(!topic.trim()||!hasKey)&&!loading?0.4:1,display:"flex",alignItems:"center",justifyContent:"center",gap:10}}>
               {loading?<><Spin />Генерируем...</>:"Создать карусель →"}
             </button>
+            {!hasKey&&<div style={{fontFamily:"monospace",fontSize:10,color:T.dim,textAlign:"center"}}>Введіть API ключ вище</div>}
             {status&&<div style={{fontFamily:"monospace",fontSize:10,color:T.red,display:"flex",alignItems:"center",gap:8}}><div style={{width:4,height:4,borderRadius:"50%",background:T.red,animation:"blink 1.2s infinite"}} />{status}</div>}
             {error&&<div style={{padding:"9px 12px",background:T.redBg,border:"1px solid rgba(124,111,224,0.2)",borderRadius:8,fontFamily:"monospace",fontSize:10,color:T.red}}>{error}</div>}
             {slides.length>0&&<>
