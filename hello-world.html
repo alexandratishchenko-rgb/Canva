@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Hello World · Animation</title>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Playfair+Display:wght@900&display=swap');
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      html,
+      body {
+        height: 100%;
+      }
+
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: 100vh;
+        background: radial-gradient(circle at 80% -10%, #2a2545 0%, #0d0b1a 55%);
+        overflow: hidden;
+        font-family: 'Playfair Display', serif;
+      }
+
+      .hello {
+        font-size: clamp(2.5rem, 12vw, 9rem);
+        font-weight: 900;
+        line-height: 1;
+        white-space: nowrap;
+        background: linear-gradient(90deg, #7c6fe0, #f0eeff);
+        -webkit-background-clip: text;
+        background-clip: text;
+        color: transparent;
+
+        /* Startposition: links außerhalb des Bildschirms */
+        animation: flyInFromLeft 1.2s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+      }
+
+      @keyframes flyInFromLeft {
+        from {
+          opacity: 0;
+          transform: translateX(-120vw);
+        }
+        to {
+          opacity: 1;
+          transform: translateX(0);
+        }
+      }
+
+      /* Klick / Tastendruck spielt die Animation erneut ab */
+      .hint {
+        position: fixed;
+        bottom: 24px;
+        left: 0;
+        right: 0;
+        text-align: center;
+        font-family: monospace;
+        font-size: 12px;
+        letter-spacing: 0.1em;
+        color: #4a4570;
+      }
+    </style>
+  </head>
+  <body>
+    <h1 class="hello" id="text">Hello World</h1>
+    <div class="hint">Klicken zum erneuten Abspielen</div>
+
+    <script>
+      const el = document.getElementById("text");
+      function replay() {
+        el.style.animation = "none";
+        // Reflow erzwingen, damit die Animation neu startet
+        void el.offsetWidth;
+        el.style.animation = "";
+      }
+      document.body.addEventListener("click", replay);
+    </script>
+  </body>
+</html>
